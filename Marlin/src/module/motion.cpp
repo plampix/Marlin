@@ -952,10 +952,18 @@ void Motion::goto_current_position(const feedRate_t fr_mm_s/*=feedrate_mm_s*/) {
 }
 
 #if HAS_EXTRUDERS
-  void Motion::unscaled_e_move(const float length, const feedRate_t fr_mm_s) {
-    TERN_(HAS_FILAMENT_SENSOR, runout.reset());
-    position.e += length / planner.e_factor[extruder];
-    goto_current_position(fr_mm_s);
+  /**
+   * Extrude (or retract) by an unscaled length, then wait for the move to finish.
+   * The move starts from the end of the planner queue so no other axis moves,
+   * whatever leveling is active or the last move was.
+   *
+   * @param noreset  Don't reset the runout sensor
+   */
+  void Motion::unscaled_e_move(const float length, const feedRate_t fr_mm_s, const bool noreset/*=false*/) {
+    TERN_(HAS_FILAMENT_SENSOR, if (!noreset) runout.reset());
+    const float de = length / planner.e_factor[extruder];
+    position.e += de;
+    planner.buffer_e_move(de, fr_mm_s, extruder);
     planner.synchronize();
   }
 #endif
@@ -1200,21 +1208,30 @@ void Motion::blocking_move(const xy_pos_t &raw, const feedRate_t fr_mm_s/*=0.0f*
     #include "../lcd/dwin/proui/dwin.h" // for Z_POST_CLEARANCE
   #endif
 
-  /**
-   * Move Z to Z_POST_CLEARANCE,
-   * The axis is allowed to move down.
-   */
   #ifndef Z_POST_CLEARANCE  // May be set by proui/dwin.h :-P
     #ifdef Z_AFTER_HOMING
       #define Z_POST_CLEARANCE Z_AFTER_HOMING
     #else
       #define Z_POST_CLEARANCE Z_CLEARANCE_FOR_HOMING
+      #define Z_POST_IS_HOMING_CLEARANCE 1
     #endif
   #endif
 
+  /**
+   * Move Z to Z_POST_CLEARANCE after homing Z.
+   *  - With Z_AFTER_HOMING (or homing to Z max) move up or down to that height.
+   *  - Otherwise this is the same Z_CLEARANCE_FOR_HOMING that G28 raises to before
+   *    homing, so apply the probe offset the same way G28 does, and only move up.
+   *    The head may already be higher (e.g., after stowing the probe) and moving
+   *    down would only make the next G28 or G29 raise Z again.
+   */
   void Motion::do_move_after_z_homing() {
     DEBUG_SECTION(mzah, "do_move_after_z_homing", DEBUGGING(LEVELING));
-    do_z_clearance(Z_POST_CLEARANCE, false, true);
+    #if ENABLED(Z_POST_IS_HOMING_CLEARANCE) && !Z_HOME_TO_MAX
+      do_z_clearance(Z_POST_CLEARANCE, ENABLED(HOMING_Z_WITH_PROBE));
+    #else
+      do_z_clearance(Z_POST_CLEARANCE, false, true);
+    #endif
   }
 
   void Motion::do_z_post_clearance() { do_z_clearance(Z_POST_CLEARANCE); }
@@ -1952,7 +1969,7 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
             if (delayed_move_time != UINT32_MAX) {
               position = destination;
               NOLESS(raised_parked_position.z, destination.z);
-              delayed_move_time = millis() + 1000UL;
+              delayed_move_time = next_millis(millis() + 1000UL);
               return true;
             }
           }

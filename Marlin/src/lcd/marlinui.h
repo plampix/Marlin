@@ -43,8 +43,8 @@
   #include "../module/printcounter.h"
 #endif
 
-#if ENABLED(ADVANCED_PAUSE_FEATURE)
-  #include "../feature/pause.h"
+#if ENABLED(ADVANCED_PAUSE_FEATURE) && ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI, DWIN_CREALITY_LCD_JYERSUI)
+  #include "../feature/pause.h" //  for types
 #endif
 
 #if ENABLED(DWIN_CREALITY_LCD)
@@ -249,6 +249,8 @@ public:
   #if HAS_MULTI_LANGUAGE
     static uint8_t language;
     static void set_language(const uint8_t lang);
+  #else
+    static constexpr uint8_t language = 0;
   #endif
 
   #if HAS_MARLINUI_U8GLIB
@@ -965,8 +967,8 @@ private:
  * @param ind An index value to use for = ~ * substitution
  * @param cstr An SRAM C-string to use for $ substitution
  * @param fstr A ROM F-string to use for $ substitution
- * @param maxlen The maximum size of the string (in pixels on GLCD)
- * @return the output width (in pixels on GLCD)
+ * @param maxlen The maximum number of characters to output
+ * @return the number of characters output
  */
 uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, const char *cstr=nullptr, FSTR_P const fstr=nullptr, const uint8_t maxlen=MAX_MESSAGE_BYTES);
 
