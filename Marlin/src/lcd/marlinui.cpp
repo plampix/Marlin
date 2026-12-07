@@ -304,17 +304,22 @@ void MarlinUI::init() {
   #if BUTTON_EXISTS(BACK)
     SET_INPUT_PULLUP(BTN_BACK);
   #endif
+  #if ANY(MIGHTYBOARD_BUTTON_PULLUPS, PANCAKEBOT_PANEL)
+    #define DIRECTIONAL_BUTTON_INPUT SET_INPUT_PULLUP
+  #else
+    #define DIRECTIONAL_BUTTON_INPUT SET_INPUT
+  #endif
   #if BUTTON_EXISTS(UP)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_UP);
+    DIRECTIONAL_BUTTON_INPUT(BTN_UP);
   #endif
   #if BUTTON_EXISTS(DOWN)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_DOWN);
+    DIRECTIONAL_BUTTON_INPUT(BTN_DOWN);
   #endif
   #if BUTTON_EXISTS(LFT)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_LEFT);
+    DIRECTIONAL_BUTTON_INPUT(BTN_LEFT);
   #endif
   #if BUTTON_EXISTS(RT)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_RIGHT);
+    DIRECTIONAL_BUTTON_INPUT(BTN_RIGHT);
   #endif
 
   #if HAS_SHIFT_ENCODER
@@ -440,7 +445,7 @@ void MarlinUI::init() {
         #else
           // Simply cut off at maxlen
           const uint8_t chop = TERN(UTF_FILENAME_SUPPORT, utf8_byte_pos_by_char_num(theCard.longFilename, maxlen), maxlen);
-          theCard.longFilename[_MAX(chop, LONG_FILENAME_BYTES - 1)] = '\0';
+          theCard.longFilename[_MIN(chop, LONG_FILENAME_BYTES - 1)] = '\0';
         #endif
       }
       return outstr;
@@ -1580,7 +1585,7 @@ void MarlinUI::host_notify(const char * const cstr) {
 uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, const char *cstr/*=nullptr*/, FSTR_P const fstr/*=nullptr*/, const uint8_t maxlen/*=MAX_MESSAGE_BYTES*/) {
   const uint8_t *p = (uint8_t*)ptpl;
   char *o = outstr;
-  int8_t n = maxlen;
+  int16_t n = maxlen;               // Must hold any uint8_t value, or a large maxlen draws nothing
   while (n > 0) {
     lchar_t wc;
     uint8_t *psc = (uint8_t *)p;
