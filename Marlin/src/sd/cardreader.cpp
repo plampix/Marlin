@@ -323,12 +323,13 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
       if (child.open(&parent, dosFilename, O_READ)) {
         #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
           if (includeLong) {
+            // An 8.3 folder has no long name entry, so keep its 8.3 name in the path.
+            const char * const dirLongName = longest_filename(dosFilename);
             const size_t lenPrependLong = prependLong ? strlen(prependLong) + 1 : 0;
-            const char * const longName = longFilename[0] ? longFilename : dosFilename;
             // Allocate enough stack space for the full long path including / separator
-            char pathLong[lenPrependLong + strlen(longName) + 1];
+            char pathLong[lenPrependLong + strlen(dirLongName) + 1];
             if (prependLong) { strcpy(pathLong, prependLong); pathLong[lenPrependLong - 1] = '/'; }
-            strcpy(pathLong + lenPrependLong, longName);
+            strcpy(pathLong + lenPrependLong, dirLongName);
             printListing(child, path, lsflags, pathLong);
             continue;
           }
@@ -356,7 +357,7 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
         if (includeLong) {
           SERIAL_CHAR(' ');
           if (prependLong) SERIAL_ECHO(prependLong, C('/'));
-          SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+          SERIAL_ECHO(longest_filename());
         }
       #endif
       SERIAL_EOL();
@@ -432,7 +433,7 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
 
       // Print /LongNamePart to serial output or the short name if not available
       SERIAL_CHAR('/');
-      SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+      SERIAL_ECHO(longest_filename());
 
       // If the filename was printed then that's it
       if (!flag.filenameIsDir) break;
@@ -836,7 +837,7 @@ void CardReader::release() {
   nrItems = -1;
   SERIAL_ECHO_MSG(STR_SD_CARD_RELEASED);
 
-  TERN_(NO_SD_DETECT, ui.refresh());
+  ui.refresh(); // Update menus that show the media state (M22 / Release Media)
 }
 
 /**
@@ -1010,7 +1011,7 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
     }
 
     selectOpenedFile(myfile, fname);
-    ui.set_status(longFilename[0] ? longFilename : fname);
+    ui.set_status(longest_filename(fname));
   }
   else
     openFailed(fname);
@@ -1192,6 +1193,11 @@ void CardReader::write_command(char * const buf) {
     // Don't proceed if an EEPROM error needs a response
     #if ENABLED(EEPROM_SETTINGS) && NONE(EEPROM_AUTO_INIT, EEPROM_INIT_NOW)
       if (settings.eeprom_status() != ERR_EEPROM_NOERR) return false;
+    #endif
+
+    // Don't prompt before the touch screen is calibrated
+    #if ENABLED(TOUCH_SCREEN_CALIBRATION)
+      if (touch_calibration.need_calibration()) return false;
     #endif
 
     const bool found = selectNewestFile();    // Changes the current workDir if found
